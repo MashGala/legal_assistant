@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>私人法律顾问 - Legal Assistant</title>
+    <!-- 引入 Tailwind CSS CDN --><script src="https://cdn.tailwindcss.com"></script>
+    <!-- 设置默认字体为 Inter --><style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f9fafb; /* Very light gray background */
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div class="w-full max-w-4xl bg-white shadow-2xl rounded-xl p-8 space-y-6 border border-gray-100">
+        <header class="text-center border-b border-gray-200 pb-4">
+            <!-- 庄重的主标题：深红，已改为“私人法律顾问” --><h1 class="text-3xl font-extrabold text-red-800 tracking-wider">私人法律顾问</h1>
+            <!-- 副标题：深灰色 --><p class="text-gray-700 mt-1">输入您的法律问题，获取基于网络搜索的参考摘要。</p>
+        </header>
+
+        <!-- 输入区域 --><div class="space-y-4">
+            <textarea id="questionInput" rows="4" class="w-full p-4 border-2 border-red-200 rounded-lg focus:ring-red-500 focus:border-red-500 transition duration-150 shadow-inner resize-none" placeholder="例如：合同纠纷的诉讼时效是多久？"></textarea>
+            <!-- 按钮：中国红 --><button id="submitButton" class="w-full bg-red-800 hover:bg-red-900 text-white font-bold py-3 rounded-lg transition duration-150 ease-in-out shadow-lg hover:shadow-xl disabled:opacity-60 disabled:cursor-not-allowed">
+                获取法律信息
+            </button>
+        </div>
+
+        <!-- 结果展示区域 --><div id="loadingIndicator" class="hidden text-center py-4">
+            <!-- 加载指示器：中国红 --><svg class="animate-spin h-6 w-6 text-red-800 mx-auto" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+            <p class="text-gray-600 mt-2">正在查询，请稍候...</p>
+        </div>
+
+        <div id="resultContainer" class="hidden space-y-4 pt-4 border-t border-gray-200">
+            <div class="flex justify-between items-center mb-2">
+                <!-- 结果标题：深红 --><h2 class="text-xl font-semibold text-red-800">查询结果</h2>
+                <!-- TTS 按钮：金色搭配，视觉区分度高 --><button id="ttsButton" class="flex items-center space-x-2 bg-yellow-600 hover:bg-yellow-700 text-white text-sm font-medium py-2 px-4 rounded-full transition duration-150 ease-in-out shadow-md hover:shadow-lg disabled:opacity-50">
+                    <svg id="ttsIcon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a6.1 6.1 0 0 1 0 7.08"></path></svg>
+                    <svg id="ttsLoading" class="hidden animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    <span>朗读摘要</span>
+                </button>
+            </div>
+            
+            <!-- LLM 生成的文本区域：极浅琥珀色背景，配合庄重感 --><div id="responseText" class="bg-amber-50 p-4 rounded-lg border border-amber-200 text-gray-800 leading-relaxed whitespace-pre-wrap shadow-inner">
+                <!-- 答案将在此处显示 --></div>
+            
+            <!-- 法律免责声明 (强制) --><div class="bg-red-50 border border-red-400 text-red-700 p-3 rounded relative text-sm font-medium" role="alert">
+                <p class="font-bold">重要声明:</p>
+                <p>本信息基于网络搜索结果生成，**不构成正式的法律建议**。在采取任何法律行动前，请务必咨询专业的法律人士或律师。</p>
+            </div>
+
+            <!-- 引用来源 --><div>
+                <h3 class="text-lg font-medium text-gray-700 mb-2">信息来源 (仅供参考):</h3>
+                <ul id="sourceList" class="space-y-1 text-sm text-gray-600">
+                    <!-- 来源链接将在此处显示 --></ul>
+            </div>
+        </div>
+
+        <!-- 错误信息区域 --><div id="errorContainer" class="hidden bg-yellow-100 border border-yellow-400 text-yellow-700 p-4 rounded-lg mt-4 text-center">
+            <!-- 错误信息将在此处显示 --></div>
+
+    </div>
+
+    <script type="module">
+        // 应用程序配置
+        const apiKey = "AIzaSyDqV9PJJInxyBooBfWPVYzqwD_wHshcI-8"; // API 密钥将由 Canvas 运行时提供。外部部署时，请替换成您的 Google Gemini API Key
+        const textModelName = 'gemini-2.5-flash-preview-09-2025';
+        const ttsModelName = 'gemini-2.5-flash-preview-tts';
+        const textApiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${textModelName}:generateContent?key=${apiKey}`;
+        const ttsApiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${ttsModelName}:generateContent?key=${apiKey}`;
+
+        // UI 元素
+        const questionInput = document.getElementById('questionInput');
+        const submitButton = document.getElementById('submitButton');
+        const loadingIndicator = document.getElementById('loadingIndicator');
+        const resultContainer = document.getElementById('resultContainer');
+        const responseText = document.getElementById('responseText');
+        const sourceList = document.getElementById('sourceList');
+        const errorContainer = document.getElementById('errorContainer');
+        
+        // TTS 元素
+        const ttsButton = document.getElementById('ttsButton');
+        const ttsIcon = document.getElementById('ttsIcon');
+        const ttsLoading = document.getElementById('ttsLoading');
+        
+        let audioContext = null;
+
+        /**
+         * 显示错误信息。
+         * @param {string} message 错误内容。
+         */
+        function displayError(message) {
+            errorContainer.textContent = `发生错误: ${message}`;
+            errorContainer.classList.remove('hidden');
+            resultContainer.classList.add('hidden');
+            loadingIndicator.classList.add('hidden');
+            submitButton.disabled = false;
+        }
+        
+        /**
+         * 实现指数退避的 fetch 逻辑。
+         * @param {string} url API URL。
+         * @param {object} options fetch 选项。
+         * @param {number} maxRetries 最大重试次数。
+         * @param {number} delay 初始延迟时间 (毫秒)。
+         * @returns {Promise<Response>} API 响应。
+         */
+        async function fetchWithBackoff(url, options, maxRetries = 5, delay = 1000) {
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (response.status !== 429) {
+                        return response;
+                    }
+                    // 遇到 429 Too Many Requests，等待并重试
+                    console.warn(`API Rate Limit hit (429). Retrying in ${delay / 1000}s...`);
+                } catch (error) {
+                    // 对于网络错误也进行重试
+                    console.error(`Fetch error. Retrying in ${delay / 1000}s:`, error);
+                }
+
+                if (i < maxRetries - 1) {
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2; // 延迟加倍
+                }
+            }
+            throw new Error("API 调用失败，已达到最大重试次数。");
+        }
+
+        // --- TTS 辅助函数 ---
+
+        /**
+         * 启动或获取 AudioContext 实例。
+         * @returns {AudioContext}
+         */
+        function getAudioContext() {
+            if (!audioContext) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            return audioContext;
+        }
+
+        /**
+         * 将 Base64 字符串转换为 ArrayBuffer。
+         * @param {string} base64 Base64 字符串。
+         * @returns {ArrayBuffer}
+         */
+        function base64ToArrayBuffer(base64) {
+            const binaryString = atob(base64);
+            const len = binaryString.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) {
+                bytes[i] = binaryString.charCodeAt(i);
+            }
+            return bytes.buffer;
+        }
+
+        /**
+         * 将 PCM16 数据转换为 WAV Blob。
+         * @param {Int16Array} pcm16 16位PCM音频数据。
+         * @param {number} sampleRate 采样率。
+         * @returns {Blob} WAV 文件 Blob。
+         */
+        function pcmToWav(pcm16, sampleRate) {
+            const numChannels = 1;
+            const bitsPerSample = 16;
+            const byteRate = numChannels * sampleRate * (bitsPerSample / 8);
+            const blockAlign = numChannels * (bitsPerSample / 8);
+            
+            const buffer = new ArrayBuffer(44 + pcm16.byteLength);
+            const view = new DataView(buffer);
+            
+            let offset = 0;
+            
+            // RIFF chunk
+            writeString(view, offset, 'RIFF'); offset += 4;
+            view.setUint32(offset, 36 + pcm16.byteLength, true); offset += 4;
+            writeString(view, offset, 'WAVE'); offset += 4;
+            
+            // FMT sub-chunk
+            writeString(view, offset, 'fmt '); offset += 4;
+            view.setUint32(offset, 16, true); offset += 4; // Sub-chunk size
+            view.setUint16(offset, 1, true); offset += 2; // Audio format (1=PCM)
+            view.setUint16(offset, numChannels, true); offset += 2;
+            view.setUint32(offset, sampleRate, true); offset += 4;
+            view.setUint32(offset, byteRate, true); offset += 4;
+            view.setUint16(offset, blockAlign, true); offset += 2;
+            view.setUint16(offset, bitsPerSample, true); offset += 2;
+            
+            // Data sub-chunk
+            writeString(view, offset, 'data'); offset += 4;
+            view.setUint32(offset, pcm16.byteLength, true); offset += 4;
+            
+            // Write PCM data
+            const pcmData = new Uint8Array(pcm16.buffer);
+            for (let i = 0; i < pcmData.byteLength; i++) {
+                view.setUint8(offset + i, pcmData[i]);
+            }
+            
+            return new Blob([view], { type: 'audio/wav' });
+        }
+
+        function writeString(view, offset, string) {
+            for (let i = 0; i < string.length; i++) {
+                view.setUint8(offset + i, string.charCodeAt(i));
+            }
+        }
+        
+        /**
+         * 播放音频数据。
+         * @param {ArrayBuffer} audioBuffer 音频数据。
+         * @param {number} sampleRate 采样率。
+         */
+        async function playAudio(audioBuffer, sampleRate) {
+            const context = getAudioContext();
+            
+            // 将 PCM 16-bit 转换为 Float32Array
+            const pcm16 = new Int16Array(audioBuffer);
+            const pcmF32 = new Float32Array(pcm16.length);
+            for (let i = 0; i < pcm16.length; i++) {
+                // 归一化到 -1.0 到 1.0 范围
+                pcmF32[i] = pcm16[i] / 32768.0; 
+            }
+
+            // 创建 AudioBuffer
+            const audioBuf = context.createBuffer(1, pcmF32.length, sampleRate);
+            audioBuf.getChannelData(0).set(pcmF32);
+
+            // 创建 AudioBufferSourceNode 并播放
+            const source = context.createBufferSource();
+            source.buffer = audioBuf;
+            source.connect(context.destination);
+            source.start(0);
+        }
+
+        // --- LLM 文本查询功能 ---
+
+        async function fetchLegalAdvice(userQuery) {
+            // 设置 UI 状态
+            submitButton.disabled = true;
+            ttsButton.disabled = true; // 禁用 TTS 按钮直到有新结果
+            loadingIndicator.classList.remove('hidden');
+            resultContainer.classList.add('hidden');
+            errorContainer.classList.add('hidden');
+
+            const systemPrompt = `
+                您是一位严谨且专业的私人法律顾问。您的任务是专注于中华人民共和国的法律法规和司法实践，根据您搜索到的最新网络信息，用权威、专业的中文提供事实性摘要。
+                摘要中必须明确引用并**完整显示相关的法律条文（包括法规名称、条款编号和具体内容）**，同时提供相关的法律案例或司法解释作为参考。
+                请务必在回答的开头或结尾清晰地声明：本信息仅供参考，不构成正式法律建议。
+                用户提出的法律问题必须基于搜索结果进行回答。
+            `;
+
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                tools: [{ "google_search": {} }], // 启用 Google Search Grounding
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                },
+            };
+
+            try {
+                const response = await fetchWithBackoff(textApiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    const errorJson = await response.json();
+                    throw new Error(errorJson.error?.message || `API 请求失败，状态码: ${response.status}`);
+                }
+
+                const result = await response.json();
+                const candidate = result.candidates?.[0];
+
+                if (!candidate || !candidate.content?.parts?.[0]?.text) {
+                    throw new Error("API 返回的数据结构不完整或为空。");
+                }
+
+                // 1. 提取生成的文本
+                const text = candidate.content.parts[0].text;
+
+                // 2. 提取引用来源
+                let sources = [];
+                const groundingMetadata = candidate.groundingMetadata;
+                if (groundingMetadata && groundingMetadata.groundingAttributions) {
+                    sources = groundingMetadata.groundingAttributions
+                        .map(attribution => ({
+                            uri: attribution.web?.uri,
+                            title: attribution.web?.title,
+                        }))
+                        .filter(source => source.uri && source.title); // 过滤无效来源
+                }
+
+                // 显示结果
+                responseText.textContent = text;
+                sourceList.innerHTML = ''; // 清空旧来源
+
+                if (sources.length > 0) {
+                    sources.forEach(source => {
+                        const listItem = document.createElement('li');
+                        // 使用 a 标签，并确保在新窗口打开
+                        // 引用链接颜色调整为中国红
+                        listItem.innerHTML = `<a href="${source.uri}" target="_blank" class="text-red-600 hover:text-red-800 hover:underline transition duration-150">${source.title}</a>`;
+                        sourceList.appendChild(listItem);
+                    });
+                } else {
+                    sourceList.innerHTML = '<li>未找到明确的引用来源。</li>';
+                }
+                
+                resultContainer.classList.remove('hidden');
+                ttsButton.disabled = false; // 启用 TTS 按钮
+
+            } catch (error) {
+                console.error("法律信息查询失败:", error);
+                displayError(error.message);
+            } finally {
+                // 恢复 UI 状态
+                loadingIndicator.classList.add('hidden');
+                submitButton.disabled = false;
+            }
+        }
+        
+        // --- Gemini TTS 功能 ---
+
+        async function readSummary() {
+            const textToSpeak = responseText.textContent.trim();
+
+            if (!textToSpeak || textToSpeak.startsWith("请在上方输入框中")) {
+                displayError("没有可朗读的法律摘要。请先输入问题并查询。");
+                return;
+            }
+            
+            // 切换按钮状态
+            ttsButton.disabled = true;
+            ttsIcon.classList.add('hidden');
+            ttsLoading.classList.remove('hidden');
+
+            const ttsPrompt = `朗读以下法律摘要，使用权威、清晰的语气：${textToSpeak}`;
+            
+            const payload = {
+                contents: [{ parts: [{ text: ttsPrompt }] }],
+                generationConfig: {
+                    responseModalities: ["AUDIO"],
+                    speechConfig: {
+                        voiceConfig: {
+                            // 使用 'Kore' 作为 firm voice，适合专业内容
+                            prebuiltVoiceConfig: { voiceName: "Kore" } 
+                        }
+                    }
+                },
+            };
+
+            try {
+                const response = await fetchWithBackoff(ttsApiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                
+                if (!response.ok) {
+                    const errorJson = await response.json();
+                    throw new Error(errorJson.error?.message || `TTS 请求失败，状态码: ${response.status}`);
+                }
+                
+                const result = await response.json();
+                const part = result?.candidates?.[0]?.content?.parts?.[0];
+                const audioData = part?.inlineData?.data;
+                const mimeType = part?.inlineData?.mimeType;
+
+                if (audioData && mimeType && mimeType.startsWith("audio/")) {
+                    // MimeType 示例: audio/L16;rate=24000
+                    const rateMatch = mimeType.match(/rate=(\d+)/);
+                    const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000; // 默认 24kHz
+                    
+                    const pcmDataBuffer = base64ToArrayBuffer(audioData);
+                    
+                    // 播放音频
+                    await playAudio(pcmDataBuffer, sampleRate);
+                } else {
+                    throw new Error("TTS API 返回的音频数据无效。");
+                }
+
+            } catch (error) {
+                console.error("TTS 朗读失败:", error);
+                displayError(`朗读功能失败: ${error.message}`);
+            } finally {
+                // 恢复按钮状态
+                ttsButton.disabled = false;
+                ttsIcon.classList.remove('hidden');
+                ttsLoading.classList.add('hidden');
+            }
+        }
+
+
+        // 提交按钮事件监听器
+        submitButton.addEventListener('click', () => {
+            const query = questionInput.value.trim();
+            if (query) {
+                fetchLegalAdvice(query);
+            } else {
+                displayError("请输入您的法律问题。");
+            }
+        });
+        
+        // TTS 按钮事件监听器
+        ttsButton.addEventListener('click', readSummary);
+        
+        // 允许按 Enter 键提交 (在文本域内按 Shift+Enter 换行，单独按 Enter 提交)
+        questionInput.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault(); // 阻止默认的换行行为
+                submitButton.click();
+            }
+        });
+
+        // 初始提示
+        responseText.textContent = "请在上方输入框中提出您的法律问题，然后点击按钮获取信息。";
+        resultContainer.classList.remove('hidden');
+        document.querySelector('.bg-red-50').classList.remove('hidden'); // 确保免责声明可见
+        ttsButton.disabled = true; // 初始状态禁用 TTS 按钮
+    </script>
+</body>
+</html>
